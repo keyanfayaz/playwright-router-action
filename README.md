@@ -1,57 +1,57 @@
 # Playwright AI Router
 
-A composite GitHub Action that runs Playwright, collects failure evidence, and
-routes optional AI analysis between two models on an OpenAI-compatible endpoint.
-The resulting summary and HTML report help reviewers inspect what happened.
+Run your Playwright tests and get an AI explanation when they fail, directly in GitHub Actions. The router starts with one model and asks a second when the answer needs another pass.
 
-- **Failure analysis:** analyze failed tests, with escalation when the first model
-  returns uncertain or invalid output.
-- **Review:** request a summary even when the tests pass.
-- **Test plan:** temporarily disabled. Model-authored code must not execute on
-  the same runner as provider credentials or repository write credentials.
-  Selecting this mode fails clearly rather than running or pushing generated code.
+It suggests fixes. It does not change your code, and a failed test still fails the job.
 
-Test failures still fail the job after the report is produced. `mode: off` runs
-the tests without calling an AI provider.
+## Quick start
 
-## Use it
+You need an existing Playwright project with its dependencies, browsers, and app ready to test.
 
-In a workflow that has already checked out the project, installed dependencies,
-and installed Playwright browsers:
+1. Add your OpenRouter key as a repository secret named `OPENROUTER_API_KEY`.
+2. Add this step after your existing test setup:
 
 ```yaml
-- uses: keyanfayaz/playwright-router-action@bd73bc83d43fe97a764cc9e2c5ea2ca2ea527485
+- name: Run tests and explain failures
+  uses: keyanfayaz/playwright-router-action@cf4754c752b2d1501838125bdce4466b52795fc0
   with:
     test-command: npx playwright test --reporter=list
-    mode: failure-analysis
-    provider: openrouter
     api-key: ${{ secrets.OPENROUTER_API_KEY }}
 ```
 
-This example pins the safety-review commit proposed in this branch, not a released
-version. Review the changes before adopting it. No `v1` tag or branch is published.
-Choose and review the provider, endpoint, and model inputs for your project.
-AI modes send test evidence to that provider; keep secrets and private data out
-of collected test output.
+3. Run the workflow. Read the result in the Actions run summary, or download the `playwright-ai-router-report` HTML artifact.
 
-See the [full reference](GUIDE.md) for inputs, outputs, reports, escalation,
-permissions, and tests. The [consumer workflow](examples/example.yml) shows a
-complete analysis setup. [MIT license](LICENSE).
+Want a complete starting point? Copy the [manual-run workflow](examples/example.yml) and adjust its test command for your project.
 
-## Verification and limits
+The example pins the implementation under review in [PR #2](https://github.com/keyanfayaz/playwright-router-action/pull/2), not a released version.
 
-Run `npm ci --ignore-scripts`, `npm test`, `npx playwright install chromium`,
-and `npm run test:browser`. CI runs the same checks with no provider secrets.
-The browser test runs an actual Chromium assertion failure, collects evidence,
-rejects a malformed mock model response, escalates to a second mock response,
-builds the report, then verifies a corrected assertion passes. It is not a live
-model benchmark or evidence that AI can reliably repair arbitrary tests.
+## Choose when to use AI
 
-Model calls have a 30-second deadline and validated response fields. Screenshots
-and traces are listed as evidence, but image pixels are not sent to the model.
-The router analyzes text; a stronger model does not add visual access.
+| `mode` | What happens |
+| --- | --- |
+| `failure-analysis` (default) | AI explains failed tests; passing tests make no AI call. |
+| `review` | AI reviews every run, including passing tests. |
+| `off` | Run tests without AI or an HTML report. |
 
-Before autonomous generation returns, it needs a separate disposable execution
-boundary without provider/write credentials or credential-bearing checkout state,
-plus reviewed artifact transfer and trusted writeback. Filtering environment
-variables or allowing only certain shell commands is not a sandbox.
+The default provider is OpenRouter. Use `fast-model` and `smart-model` to choose models, or `provider` and `base-url` for another compatible endpoint. See the [reference](GUIDE.md) for details.
+
+## Before you use it
+
+- AI calls send test logs and artifact metadata to your provider and may incur charges. Keep secrets and private data out of test output.
+- Only run trusted code in jobs with provider credentials. This action is not a sandbox for untrusted pull requests.
+- Missing API key? Tests still run, but AI analysis is skipped.
+- Analysis is text-only. The model cannot see screenshot pixels or inspect traces.
+- Automatic test generation (`test-plan`) is disabled until it can run in a separate, credential-free environment.
+
+## Development
+
+```sh
+npm ci --ignore-scripts
+npm test
+npx playwright install --with-deps chromium
+npm run test:browser
+```
+
+Checks include unit tests and a real Chromium failure → analysis → report → passing assertion flow. AI responses in these tests are mocked; this is not a live-model accuracy benchmark.
+
+[MIT license](LICENSE).
