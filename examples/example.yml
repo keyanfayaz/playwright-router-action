@@ -1,78 +1,45 @@
-# Example consumer workflow (label-driven review, nightly cron, PR comment).
-#
-# Copy into .github/workflows/ in a repo that has a Playwright test project.
-# It does not live under .github/workflows/ here because this repo is just the
-# action definition — there is no Node/Playwright project to run against.
-name: Example — Playwright AI Router
+# Copy to .github/workflows/playwright-ai.yml in your Playwright project.
+# Run manually from the Actions tab, using only a trusted branch.
+name: Playwright AI review
 
 on:
-  pull_request:
-    branches: [main]
-  schedule:
-    # Nightly review run at 02:00 UTC. The "review" mode always summarises the
-    # run via the fast model and escalates only when needed.
-    - cron: '0 2 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  e2e:
-    runs-on: ubuntu-latest
+  test:
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
 
       - run: npm ci
       - run: npx playwright install --with-deps
 
-      - name: Decide AI mode
-        id: mode
-        env:
-          EVENT: ${{ github.event_name }}
-          HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ai-review') }}
-        run: |
-          # PRs: failure-analysis by default; full review when the `ai-review`
-          # label is on the PR. Nightly schedule: full review. Otherwise: off.
-          if [ "$EVENT" = "pull_request" ] && [ "$HAS_LABEL" = "true" ]; then
-            echo "mode=review" >> "$GITHUB_OUTPUT"
-          elif [ "$EVENT" = "pull_request" ]; then
-            echo "mode=failure-analysis" >> "$GITHUB_OUTPUT"
-          elif [ "$EVENT" = "schedule" ]; then
-            echo "mode=review" >> "$GITHUB_OUTPUT"
-          else
-            echo "mode=failure-analysis" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Playwright AI Router
-        id: ai
-        uses: ./
+      # Your Playwright config should start the app (webServer), or target
+      # an already-running test environment. Adjust the command if needed.
+      - name: Run tests and explain failures
+        uses: keyanfayaz/playwright-router-action@cf4754c752b2d1501838125bdce4466b52795fc0
         with:
           test-command: npx playwright test --reporter=list
-          provider: openrouter
-          fast-model: qwen/qwen3-coder
-          smart-model: moonshotai/kimi-k2.6
-          mode: ${{ steps.mode.outputs.mode }}
           api-key: ${{ secrets.OPENROUTER_API_KEY }}
-          app-url: ${{ vars.APP_URL }}
 
-      - name: Upload Playwright report
+      - name: Save test artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-test-artifacts
           path: |
             playwright-report
             test-results
             playwright-ai-router-summary.md
           if-no-files-found: ignore
-
-      - name: Comment AI summary on PR
-        if: github.event_name == 'pull_request' && steps.ai.outputs.ai-called == 'true'
-        uses: marocchino/sticky-pull-request-comment@v2
-        with:
-          header: playwright-ai-router
-          path: ${{ steps.ai.outputs.summary-path }}
