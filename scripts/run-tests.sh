@@ -17,6 +17,10 @@ if [ -z "${TEST_COMMAND:-}" ]; then
   exit 2
 fi
 
+if [ -n "${PLAYWRIGHT_ROUTER_APP_URL:-}" ]; then
+  export PLAYWRIGHT_TEST_BASE_URL="$PLAYWRIGHT_ROUTER_APP_URL"
+fi
+
 echo "::group::Playwright (${TEST_COMMAND})"
 set +e
 # shellcheck disable=SC2086
