@@ -27,7 +27,7 @@ It works against any **OpenAI-compatible** chat endpoint
     fast-model: qwen/qwen3-coder
     smart-model: moonshotai/kimi-k2.6
     api-key: ${{ secrets.OPENROUTER_API_KEY }}
-    app-url: ${{ vars.APP_URL }}     # optional, passed to the model as context
+    app-url: ${{ vars.APP_URL }}     # URL of an already-deployed app
 ```
 
 A full example (label-driven review, nightly cron, PR comment) lives in
@@ -36,6 +36,24 @@ A full example (label-driven review, nightly cron, PR comment) lives in
 concurrency) lives in [`examples/test-plan.yml`](examples/test-plan.yml).
 
 ---
+
+## Test an existing deployment
+
+Set `app-url` to the live or preview URL. The action passes it to the test
+command as `PLAYWRIGHT_TEST_BASE_URL`. If your Playwright config sets `baseURL`,
+read the environment variable before falling back to your local URL:
+
+```ts
+use: { baseURL: process.env.PLAYWRIGHT_TEST_BASE_URL || 'http://localhost:3000' },
+```
+
+With `app-url` omitted, the command keeps any `PLAYWRIGHT_TEST_BASE_URL` your
+workflow already sets. `app-url` also supplies app context to the optional AI
+steps. The separate `base-url` input selects the LLM API endpoint.
+
+Public browser checks can run with `mode: off` and just the deployed URL.
+Signed-in tests can receive a dedicated test account through the consumer
+workflow's secrets. Keep cloud deployment credentials in the deploy job.
 
 ## Inputs
 
@@ -48,7 +66,7 @@ concurrency) lives in [`examples/test-plan.yml`](examples/test-plan.yml).
 | `smart-model`  | `moonshotai/kimi-k2.6`           | Smart model id, used only on escalation. |
 | `api-key`      | _(empty)_                        | LLM provider API key. Required unless `mode: off`. |
 | `base-url`     | _(provider default)_             | OpenAI-compatible base URL (e.g. `https://openrouter.ai/api/v1`). |
-| `app-url`      | _(empty)_                        | Optional URL of the app under test, passed to the model for context. |
+| `app-url`      | _(empty)_                        | App URL supplied to Playwright as `PLAYWRIGHT_TEST_BASE_URL` and to the model for context. |
 
 ### `mode: test-plan` inputs
 
@@ -100,7 +118,7 @@ at it.
 | Kind     | Name                  | Purpose |
 |----------|-----------------------|---------|
 | secret   | `OPENROUTER_API_KEY`  | Or whichever provider you configured. Wired into `with.api-key`. |
-| variable | `APP_URL` _(opt.)_    | The deployed/preview URL of the app under test, surfaced to the model. |
+| variable | `APP_URL` _(opt.)_    | The deployed/preview URL, wired into `with.app-url`. |
 
 The API key is masked via `::add-mask::` before any other step runs and is
 never echoed back to logs.

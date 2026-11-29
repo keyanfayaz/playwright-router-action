@@ -85,3 +85,23 @@ test('run-tests.sh: OUT_DIR unset still writes .playwright-ai-router/exit-code',
   });
   assert.equal(fs.readFileSync(path.join(dir, '.playwright-ai-router', 'exit-code'), 'utf8'), '4');
 });
+
+test('run-tests.sh: app URL overrides the Playwright target only when set', () => {
+  const existingUrl = 'https://existing.example.test';
+  const appUrl = 'https://preview.example.test/?a=1&b=2';
+
+  for (const [input, expected] of [[appUrl, appUrl], ['', existingUrl]]) {
+    const dir = tmp();
+    execFileSync('bash', [path.join(REPO, 'scripts/run-tests.sh')], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        APP_URL: input,
+        PLAYWRIGHT_TEST_BASE_URL: existingUrl,
+        TEST_COMMAND: 'printf "%s" "$PLAYWRIGHT_TEST_BASE_URL"',
+      },
+    });
+    const log = fs.readFileSync(path.join(dir, '.playwright-ai-router', 'test-output.log'), 'utf8');
+    assert.equal(log, expected);
+  }
+});

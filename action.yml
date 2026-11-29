@@ -36,7 +36,7 @@ inputs:
     required: false
     default: ''
   app-url:
-    description: Optional URL of the app under test. Passed to the model as context only.
+    description: Optional URL of the app under test. Passed to the test command as PLAYWRIGHT_TEST_BASE_URL and used as AI context.
     required: false
     default: ''
   github-token:
@@ -140,6 +140,7 @@ runs:
       shell: bash
       env:
         TEST_COMMAND: ${{ inputs.test-command }}
+        APP_URL: ${{ inputs.app-url }}
       run: bash "${{ github.action_path }}/scripts/run-tests.sh"
 
     - name: Collect evidence
